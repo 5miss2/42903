@@ -19,7 +19,8 @@ class User(db.Model):
     
     orders = db.relationship('Order', backref='user', lazy='dynamic')
     usage_records = db.relationship('UsageRecord', backref='user', lazy='dynamic')
-    fault_reports = db.relationship('FaultReport', backref='user', lazy='dynamic')
+    fault_reports = db.relationship('FaultReport', foreign_keys='FaultReport.user_id', backref='reporter', lazy='dynamic')
+    assigned_reports = db.relationship('FaultReport', foreign_keys='FaultReport.assigned_to', backref='assignee', lazy='dynamic')
     
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)

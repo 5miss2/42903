@@ -116,28 +116,4 @@ def change_password():
         'message': message
     }), 200
 
-@api_bp.route('/auth/balance', methods=['GET'])
-@jwt_required()
-def get_balance():
-    current_user_id = get_jwt_identity()
-    result, message = UserService.get_balance(current_user_id)
-    if not result:
-        return jsonify({'success': False, 'message': message}), 404
-    
-    return jsonify({
-        'success': True,
-        'data': result
-    }), 200
 
-@api_bp.route('/auth/transactions', methods=['GET'])
-@jwt_required()
-def get_transactions():
-    current_user_id = get_jwt_identity()
-    page = request.args.get('page', 1, type=int)
-    per_page = request.args.get('per_page', 20, type=int)
-    
-    result = UserService.get_transactions(current_user_id, page, per_page)
-    return jsonify({
-        'success': True,
-        'data': result
-    }), 200

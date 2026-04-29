@@ -18,8 +18,9 @@ class OrderService:
         if not user:
             return None, '用户不存在'
         
-        if user.deposit <= 0:
-            return None, '请先缴纳押金'
+        required_deposit = current_app.config.get('DEPOSIT_AMOUNT', 50.0)
+        if user.deposit < required_deposit:
+            return None, f'请先缴纳押金 {required_deposit} 元，当前押金: {user.deposit} 元'
         
         locker = Locker.query.get(locker_id)
         if not locker:
@@ -27,6 +28,9 @@ class OrderService:
         
         if locker.status != 'available':
             return None, '柜子不可用'
+        
+        if duration_hours <= 0:
+            return None, '租用时长必须大于0'
         
         order_number = generate_order_number()
         start_time = datetime.utcnow()

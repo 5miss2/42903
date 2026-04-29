@@ -1,8 +1,62 @@
 from app import db
 from app.models import User, Transaction
 from datetime import datetime
+import re
 
 class UserService:
+    MIN_PASSWORD_LENGTH = 6
+    MAX_PASSWORD_LENGTH = 32
+    
+    @staticmethod
+    def validate_password(password):
+        if not password:
+            return False, '密码不能为空'
+        
+        if len(password) < UserService.MIN_PASSWORD_LENGTH:
+            return False, f'密码长度不能少于 {UserService.MIN_PASSWORD_LENGTH} 位'
+        
+        if len(password) > UserService.MAX_PASSWORD_LENGTH:
+            return False, f'密码长度不能超过 {UserService.MAX_PASSWORD_LENGTH} 位'
+        
+        if not re.search(r'[A-Za-z]', password):
+            return False, '密码必须包含至少一个字母'
+        
+        if not re.search(r'[0-9]', password):
+            return False, '密码必须包含至少一个数字'
+        
+        common_passwords = ['123456', 'password', '12345678', 'qwerty', '123456789']
+        if password.lower() in common_passwords:
+            return False, '密码过于简单，请使用更复杂的密码'
+        
+        return True, '密码强度符合要求'
+    
+    @staticmethod
+    def validate_phone(phone):
+        if not phone:
+            return False, '手机号不能为空'
+        
+        phone_pattern = r'^1[3-9]\d{9}$'
+        if not re.match(phone_pattern, phone):
+            return False, '请输入正确的手机号'
+        
+        return True, '手机号格式正确'
+    
+    @staticmethod
+    def validate_username(username):
+        if not username:
+            return False, '用户名不能为空'
+        
+        if len(username) < 2:
+            return False, '用户名长度不能少于2位'
+        
+        if len(username) > 20:
+            return False, '用户名长度不能超过20位'
+        
+        if not re.match(r'^[a-zA-Z0-9_\u4e00-\u9fa5]+$', username):
+            return False, '用户名只能包含字母、数字、下划线和中文'
+        
+        return True, '用户名格式正确'
+    
     @staticmethod
     def get_user_by_id(user_id):
         return User.query.get(user_id)
@@ -17,6 +71,18 @@ class UserService:
     
     @staticmethod
     def create_user(username, password, phone, email=None):
+        valid, msg = UserService.validate_username(username)
+        if not valid:
+            return None, msg
+        
+        valid, msg = UserService.validate_phone(phone)
+        if not valid:
+            return None, msg
+        
+        valid, msg = UserService.validate_password(password)
+        if not valid:
+            return None, msg
+        
         if User.query.filter_by(username=username).first():
             return None, '用户名已存在'
         
@@ -56,6 +122,10 @@ class UserService:
         allowed_fields = ['phone', 'email']
         for key, value in kwargs.items():
             if key in allowed_fields:
+                if key == 'phone' and value:
+                    valid, msg = UserService.validate_phone(value)
+                    if not valid:
+                        return None, msg
                 setattr(user, key, value)
         
         db.session.commit()
@@ -69,6 +139,10 @@ class UserService:
         
         if not user.check_password(old_password):
             return False, '原密码错误'
+        
+        valid, msg = UserService.validate_password(new_password)
+        if not valid:
+            return False, msg
         
         user.set_password(new_password)
         db.session.commit()
@@ -98,67 +172,6 @@ class UserService:
         db.session.commit()
         
         return True, '充值成功'
-    
-    @staticmethod
-    def pay_deposit(user_id, deposit_amount):
-        user = User.query.get(user_id)
-        if not user:
-            return False, '用户不存在'
-        
-        if user.deposit > 0:
-            return False, '您已缴纳押金'
-        
-        if user.balance < deposit_amount:
-            return False, '余额不足，请先充值'
-        
-        balance_before = user.balance
-        user.balance -= deposit_amount
-        user.deposit += deposit_amount
-        
-        transaction = Transaction(
-            user_id=user_id,
-            transaction_type='deposit',
-            amount=deposit_amount,
-            balance_before=balance_before,
-            balance_after=user.balance,
-            description=f'缴纳押金 {deposit_amount} 元'
-        )
-        db.session.add(transaction)
-        db.session.commit()
-        
-        return True, '押金缴纳成功'
-    
-    @staticmethod
-    def refund_deposit(user_id):
-        user = User.query.get(user_id)
-        if not user:
-            return False, '用户不存在'
-        
-        if user.deposit <= 0:
-            return False, '您没有缴纳押金'
-        
-        from app.services.order_service import OrderService
-        active_orders = OrderService.get_active_orders_by_user(user_id)
-        if active_orders:
-            return False, '您有正在使用的储物柜，请先结束使用'
-        
-        deposit_amount = user.deposit
-        balance_before = user.balance
-        user.balance += deposit_amount
-        user.deposit = 0
-        
-        transaction = Transaction(
-            user_id=user_id,
-            transaction_type='deposit_refund',
-            amount=deposit_amount,
-            balance_before=balance_before,
-            balance_after=user.balance,
-            description=f'退还押金 {deposit_amount} 元'
-        )
-        db.session.add(transaction)
-        db.session.commit()
-        
-        return True, '押金退还成功'
     
     @staticmethod
     def get_balance(user_id):

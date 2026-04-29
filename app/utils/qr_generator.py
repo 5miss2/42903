@@ -71,15 +71,15 @@ def create_qr_session(order_id, user_id, max_uses=1, custom_expire_minutes=None)
     
     secret_key = current_app.config.get('JWT_SECRET_KEY', 'default-secret')
     
-    payload = {
+    signature_payload = {
         'session_id': session_id,
         'order_id': order_id,
         'user_id': user_id,
         'locker_id': order.locker_id,
-        'timestamp': datetime.utcnow().isoformat()
+        'token': token
     }
     
-    signature = generate_signature(payload, secret_key)
+    signature = generate_signature(signature_payload, secret_key)
     
     qr_session = QRSession(
         session_id=session_id,
@@ -93,26 +93,28 @@ def create_qr_session(order_id, user_id, max_uses=1, custom_expire_minutes=None)
     )
     
     try:
-        ip_address = request.remote_addr if request else None
-        user_agent = request.user_agent.string if request and request.user_agent else None
-        qr_session.ip_address = ip_address
-        qr_session.user_agent = user_agent
+        if request:
+            qr_session.ip_address = request.remote_addr
+            if request.user_agent:
+                qr_session.user_agent = request.user_agent.string
     except:
         pass
     
     db.session.add(qr_session)
-    db.session.commit()
+    db.session.flush()
     
     qr_payload = {
         'type': 'locker_open_v2',
         'session_id': session_id,
         'token': token,
         'locker_code': locker.locker_code,
-        'timestamp': datetime.utcnow().isoformat()
+        'timestamp': qr_session.created_at.isoformat()
     }
     
     qr_data = json.dumps(qr_payload, separators=(',', ':'))
     qr_image = generate_qr_code(qr_data)
+    
+    db.session.commit()
     
     return {
         'session_id': session_id,
@@ -141,15 +143,16 @@ def validate_qr_session(session_id, token):
         return False, '二维码令牌无效', qr_session
     
     secret_key = current_app.config.get('JWT_SECRET_KEY', 'default-secret')
-    payload = {
+    
+    signature_payload = {
         'session_id': qr_session.session_id,
         'order_id': qr_session.order_id,
         'user_id': qr_session.user_id,
         'locker_id': qr_session.locker_id,
-        'timestamp': qr_session.created_at.isoformat()
+        'token': qr_session.token
     }
     
-    if not verify_signature(payload, qr_session.signature, secret_key):
+    if not verify_signature(signature_payload, qr_session.signature, secret_key):
         return False, '签名验证失败', qr_session
     
     return True, '验证通过', qr_session
