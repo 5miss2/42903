@@ -1,8 +1,15 @@
 from app import db
-from app.models import Order, Locker, User, UsageRecord, Transaction
-from app.utils import generate_order_number, generate_locker_qr, calculate_cost, calculate_expected_end_time
+from app.models import Order, Locker, User, UsageRecord, Transaction, QRSession, OpenLog
+from app.utils import generate_order_number, calculate_cost, calculate_expected_end_time
+from app.utils.qr_generator import (
+    create_qr_session, 
+    validate_qr_session, 
+    use_qr_session,
+    get_active_qr_sessions_by_order,
+    invalidate_qr_sessions_by_order
+)
 from datetime import datetime
-from flask import current_app
+from flask import current_app, request
 
 class OrderService:
     @staticmethod
@@ -108,7 +115,7 @@ class OrderService:
         }
     
     @staticmethod
-    def generate_qr_for_order(order_id):
+    def generate_qr_for_order(order_id, user_id, max_uses=1, expire_minutes=None):
         order = Order.query.get(order_id)
         if not order:
             return None, '订单不存在'
@@ -116,43 +123,118 @@ class OrderService:
         if order.status != 'active':
             return None, '订单已结束'
         
-        qr_result = generate_locker_qr(order.id, order.locker_id, order.user_id)
+        if order.user_id != user_id:
+            return None, '您不是订单所有者'
         
-        order.qr_code = str(qr_result['qr_data'])
-        order.qr_expire_time = qr_result['expire_time']
+        qr_result, message = create_qr_session(
+            order_id, 
+            user_id, 
+            max_uses=max_uses,
+            custom_expire_minutes=expire_minutes
+        )
+        
+        if not qr_result:
+            return None, message
+        
+        return qr_result, message
+    
+    @staticmethod
+    def open_locker_with_session(session_id, token, user_id=None, ip_address=None, device_id=None):
+        valid, message, qr_session = validate_qr_session(session_id, token)
+        
+        open_log = OpenLog(
+            qr_session_id=qr_session.id if qr_session else None,
+            order_id=qr_session.order_id if qr_session else None,
+            user_id=user_id,
+            locker_id=qr_session.locker_id if qr_session else None,
+            open_method='qr',
+            is_success=False,
+            failure_reason=message,
+            ip_address=ip_address
+        )
+        
+        if not valid:
+            db.session.add(open_log)
+            db.session.commit()
+            return False, message, None
+        
+        if user_id and qr_session.user_id != user_id:
+            open_log.failure_reason = '用户不匹配'
+            db.session.add(open_log)
+            db.session.commit()
+            return False, '用户不匹配', None
+        
+        order = Order.query.get(qr_session.order_id)
+        if not order or order.status != 'active':
+            open_log.failure_reason = '订单不存在或已结束'
+            db.session.add(open_log)
+            db.session.commit()
+            return False, '订单不存在或已结束', None
+        
+        use_qr_session(qr_session, ip_address=ip_address, device_id=device_id)
+        
+        open_log.order_id = order.id
+        open_log.user_id = qr_session.user_id
+        open_log.locker_id = qr_session.locker_id
+        open_log.is_success = True
+        open_log.failure_reason = None
+        
+        db.session.add(open_log)
+        
+        record = UsageRecord(
+            user_id=qr_session.user_id,
+            locker_id=qr_session.locker_id,
+            order_id=order.id,
+            action='open_locker',
+            details=f'使用二维码开门，会话ID: {session_id}'
+        )
+        db.session.add(record)
         
         db.session.commit()
         
-        return qr_result, '二维码生成成功'
+        return True, '柜子已打开', {
+            'order_id': order.id,
+            'locker_id': order.locker_id,
+            'session_id': session_id,
+            'open_time': datetime.utcnow().isoformat()
+        }
     
     @staticmethod
     def open_locker_with_qr(order_id, qr_token):
-        order = Order.query.get(order_id)
-        if not order:
-            return False, '订单不存在'
-        
-        if order.status != 'active':
-            return False, '订单已结束'
-        
-        from app.utils.qr_generator import verify_qr_token
-        if not order.qr_code or not order.qr_expire_time:
-            return False, '请先获取开门二维码'
-        
-        valid, message = verify_qr_token(qr_token, order.qr_code, order.qr_expire_time)
-        if not valid:
-            return False, message
-        
-        record = UsageRecord(
-            user_id=order.user_id,
-            locker_id=order.locker_id,
-            order_id=order.id,
-            action='open_locker',
-            details=f'使用二维码打开柜子'
+        return OrderService.open_locker_with_session(
+            session_id=str(order_id),
+            token=qr_token
         )
-        db.session.add(record)
-        db.session.commit()
+    
+    @staticmethod
+    def quick_open_locker(user_id, locker_id, ip_address=None):
+        active_orders = OrderService.get_active_orders_by_user(user_id)
         
-        return True, '柜子已打开'
+        target_order = None
+        for order in active_orders:
+            if order.locker_id == locker_id:
+                target_order = order
+                break
+        
+        if not target_order:
+            return False, '没有找到该柜子的活跃订单', None
+        
+        qr_result, message = create_qr_session(
+            target_order.id,
+            user_id,
+            max_uses=1,
+            custom_expire_minutes=1
+        )
+        
+        if not qr_result:
+            return False, message, None
+        
+        return OrderService.open_locker_with_session(
+            session_id=qr_result['session_id'],
+            token=qr_result['token'],
+            user_id=user_id,
+            ip_address=ip_address
+        )
     
     @staticmethod
     def end_order(order_id, user_id=None, admin_id=None):
@@ -165,6 +247,8 @@ class OrderService:
         
         if user_id and order.user_id != user_id:
             return False, '您不是订单所有者'
+        
+        invalidate_qr_sessions_by_order(order_id)
         
         end_time = datetime.utcnow()
         cost, duration = calculate_cost(order.start_time, end_time, order.order_type)
@@ -194,6 +278,21 @@ class OrderService:
     
     @staticmethod
     def remote_release(order_id, admin_id):
+        order = Order.query.get(order_id)
+        if not order:
+            return False, '订单不存在'
+        
+        invalidate_qr_sessions_by_order(order_id)
+        
+        open_log = OpenLog(
+            order_id=order_id,
+            user_id=order.user_id,
+            locker_id=order.locker_id,
+            open_method='remote',
+            is_success=True
+        )
+        db.session.add(open_log)
+        
         return OrderService.end_order(order_id, admin_id=admin_id)
     
     @staticmethod
@@ -258,3 +357,32 @@ class OrderService:
             'completed_orders': completed_orders,
             'total_revenue': round(total_revenue, 2)
         }
+    
+    @staticmethod
+    def get_open_logs(order_id=None, user_id=None, page=1, per_page=20):
+        query = OpenLog.query
+        if order_id:
+            query = query.filter_by(order_id=order_id)
+        if user_id:
+            query = query.filter_by(user_id=user_id)
+        
+        query = query.order_by(OpenLog.created_at.desc())
+        pagination = query.paginate(page=page, per_page=per_page, error_out=False)
+        
+        return {
+            'logs': [l.to_dict() for l in pagination.items],
+            'total': pagination.total,
+            'pages': pagination.pages,
+            'current_page': page
+        }
+    
+    @staticmethod
+    def get_qr_sessions(order_id=None, is_used=None):
+        query = QRSession.query
+        if order_id:
+            query = query.filter_by(order_id=order_id)
+        if is_used is not None:
+            query = query.filter_by(is_used=is_used)
+        
+        query = query.order_by(QRSession.created_at.desc())
+        return [s.to_dict() for s in query.all()]

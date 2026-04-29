@@ -201,6 +201,79 @@ class Transaction(db.Model):
             'created_at': self.created_at.strftime('%Y-%m-%d %H:%M:%S')
         }
 
+class QRSession(db.Model):
+    __tablename__ = 'qr_sessions'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    session_id = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    order_id = db.Column(db.Integer, db.ForeignKey('orders.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    locker_id = db.Column(db.Integer, db.ForeignKey('lockers.id'), nullable=False)
+    
+    token = db.Column(db.String(128), unique=True, nullable=False)
+    signature = db.Column(db.String(256), nullable=False)
+    
+    is_used = db.Column(db.Boolean, default=False)
+    used_at = db.Column(db.DateTime, nullable=True)
+    use_count = db.Column(db.Integer, default=0)
+    max_uses = db.Column(db.Integer, default=1)
+    
+    expires_at = db.Column(db.DateTime, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    ip_address = db.Column(db.String(50), nullable=True)
+    user_agent = db.Column(db.String(500), nullable=True)
+    
+    device_id = db.Column(db.String(64), nullable=True)
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'session_id': self.session_id,
+            'order_id': self.order_id,
+            'user_id': self.user_id,
+            'locker_id': self.locker_id,
+            'is_used': self.is_used,
+            'used_at': self.used_at.strftime('%Y-%m-%d %H:%M:%S') if self.used_at else None,
+            'use_count': self.use_count,
+            'max_uses': self.max_uses,
+            'expires_at': self.expires_at.strftime('%Y-%m-%d %H:%M:%S'),
+            'created_at': self.created_at.strftime('%Y-%m-%d %H:%M:%S')
+        }
+
+class OpenLog(db.Model):
+    __tablename__ = 'open_logs'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(db.Integer, db.ForeignKey('orders.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    locker_id = db.Column(db.Integer, db.ForeignKey('lockers.id'), nullable=False)
+    qr_session_id = db.Column(db.Integer, db.ForeignKey('qr_sessions.id'), nullable=True)
+    
+    open_method = db.Column(db.String(20), default='qr')
+    is_success = db.Column(db.Boolean, default=True)
+    failure_reason = db.Column(db.String(200), nullable=True)
+    
+    ip_address = db.Column(db.String(50), nullable=True)
+    device_id = db.Column(db.String(64), nullable=True)
+    location_info = db.Column(db.String(500), nullable=True)
+    
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'order_id': self.order_id,
+            'user_id': self.user_id,
+            'locker_id': self.locker_id,
+            'open_method': self.open_method,
+            'is_success': self.is_success,
+            'failure_reason': self.failure_reason,
+            'ip_address': self.ip_address,
+            'device_id': self.device_id,
+            'created_at': self.created_at.strftime('%Y-%m-%d %H:%M:%S')
+        }
+
 def init_default_data():
     from config import Config
     
