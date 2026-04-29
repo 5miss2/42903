@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>故障报修 - 共享储物柜系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        .sidebar {
+            min-height: 100vh;
+            background: linear-gradient(180deg, #667eea 0%, #764ba2 100%);
+        }
+        .sidebar .nav-link {
+            color: rgba(255,255,255,0.8);
+            padding: 12px 20px;
+        }
+        .sidebar .nav-link:hover,
+        .sidebar .nav-link.active {
+            color: #fff;
+            background: rgba(255,255,255,0.15);
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="row">
+            <nav class="col-md-3 col-lg-2 d-md-block sidebar collapse">
+                <div class="position-sticky pt-3">
+                    <div class="px-3 pb-3 mb-3 border-bottom border-light">
+                        <h5 class="text-white mb-0">
+                            <i class="bi bi-box-seam"></i> 共享储物柜
+                        </h5>
+                    </div>
+                    
+                    <ul class="nav flex-column">
+                        <li class="nav-item">
+                            <a class="nav-link" href="/dashboard">
+                                <i class="bi bi-speedometer2"></i> 控制台
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/lockers">
+                                <i class="bi bi-door-open"></i> 柜子管理
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/orders">
+                                <i class="bi bi-file-text"></i> 订单管理
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/payments">
+                                <i class="bi bi-credit-card"></i> 支付管理
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link active" href="/faults">
+                                <i class="bi bi-tools"></i> 故障报修
+                            </a>
+                        </li>
+                        <li class="nav-item" id="adminMenu" style="display: none;">
+                            <a class="nav-link" href="/admin">
+                                <i class="bi bi-gear"></i> 管理后台
+                            </a>
+                        </li>
+                    </ul>
+                    
+                    <ul class="nav flex-column mt-4">
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" onclick="logout()">
+                                <i class="bi bi-box-arrow-right"></i> 退出登录
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </nav>
+
+            <main class="col-md-9 ms-sm-auto col-lg-10 px-md-4">
+                <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+                    <h1 class="h2">故障报修</h1>
+                    <div class="btn-toolbar mb-2 mb-md-0">
+                        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#reportModal">
+                            <i class="bi bi-plus-circle"></i> 提交报修
+                        </button>
+                        <button class="btn btn-sm btn-outline-secondary ms-2" onclick="loadReports()">
+                            <i class="bi bi-arrow-clockwise"></i> 刷新
+                        </button>
+                    </div>
+                </div>
+
+                <div class="row mb-4">
+                    <div class="col-md-3">
+                        <div class="card bg-warning text-white">
+                            <div class="card-body">
+                                <h6 class="text-white-50">待处理</h6>
+                                <h3 id="pendingReports">-</h3>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card bg-info text-white">
+                            <div class="card-body">
+                                <h6 class="text-white-50">处理中</h6>
+                                <h3 id="processingReports">-</h3>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card bg-success text-white">
+                            <div class="card-body">
+                                <h6 class="text-white-50">已解决</h6>
+                                <h3 id="resolvedReports">-</h3>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card bg-secondary text-white">
+                            <div class="card-body">
+                                <h6 class="text-white-50">总报告</h6>
+                                <h3 id="totalReports">-</h3>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="bi bi-list-ul"></i> 报修记录</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>报告编号</th>
+                                        <th>柜子</th>
+                                        <th>故障类型</th>
+                                        <th>描述</th>
+                                        <th>状态</th>
+                                        <th>提交时间</th>
+                                        <th>操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="reportsTable">
+                                    <tr><td colspan="7" class="text-center text-muted">加载中...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <div class="modal fade" id="reportModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">提交故障报修</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="reportForm">
+                        <div class="mb-3">
+                            <label class="form-label">柜子编号 *</label>
+                            <select class="form-select" id="reportLockerId" required>
+                                <option value="">请选择柜子</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">故障类型 *</label>
+                            <select class="form-select" id="reportFaultType" required>
+                                <option value="">请选择故障类型</option>
+                                <option value="door_jammed">柜门卡住</option>
+                                <option value="lock_malfunction">锁具故障</option>
+                                <option value="power_issue">电源问题</option>
+                                <option value="display_error">显示错误</option>
+                                <option value="other">其他</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">问题描述 *</label>
+                            <textarea class="form-control" id="reportDescription" rows="4" placeholder="请详细描述故障情况..." required></textarea>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="button" class="btn btn-primary" onclick="submitReport()">提交报修</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const token = localStorage.getItem('token');
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        
+        if (!token) {
+            window.location.href = '/login';
+        }
+        
+        if (user.is_admin) {
+            document.getElementById('adminMenu').style.display = 'block';
+        }
+        
+        async function fetchAPI(url, method = 'GET', data = null) {
+            const options = {
+                method,
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                }
+            };
+            if (data) {
+                options.body = JSON.stringify(data);
+            }
+            const response = await fetch(url, options);
+            return await response.json();
+        }
+        
+        async function loadLockers() {
+            const result = await fetchAPI('/api/lockers');
+            if (result.success) {
+                const select = document.getElementById('reportLockerId');
+                select.innerHTML = '<option value="">请选择柜子</option>' +
+                    result.data.lockers.map(l => `<option value="${l.id}">${l.locker_code} - ${l.location}</option>`).join('');
+            }
+        }
+        
+        async function loadReports() {
+            const statsResult = await fetchAPI('/api/faults/stats');
+            if (statsResult.success) {
+                const stats = statsResult.data;
+                document.getElementById('pendingReports').textContent = stats.pending_reports;
+                document.getElementById('processingReports').textContent = stats.processing_reports;
+                document.getElementById('resolvedReports').textContent = stats.resolved_reports;
+                document.getElementById('totalReports').textContent = stats.total_reports;
+            }
+            
+            const result = await fetchAPI('/api/faults');
+            if (result.success) {
+                renderReports(result.data.reports);
+            }
+        }
+        
+        function renderReports(reports) {
+            const tbody = document.getElementById('reportsTable');
+            
+            if (reports.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">暂无报修记录</td></tr>';
+                return;
+            }
+            
+            const statusBadge = {
+                'pending': '<span class="badge bg-warning">待处理</span>',
+                'processing': '<span class="badge bg-info">处理中</span>',
+                'resolved': '<span class="badge bg-success">已解决</span>',
+                'cancelled': '<span class="badge bg-secondary">已取消</span>'
+            };
+            
+            const faultTypeText = {
+                'door_jammed': '柜门卡住',
+                'lock_malfunction': '锁具故障',
+                'power_issue': '电源问题',
+                'display_error': '显示错误',
+                'other': '其他'
+            };
+            
+            tbody.innerHTML = reports.map(r => {
+                let actions = '';
+                if (r.status === 'pending') {
+                    actions = `<button class="btn btn-sm btn-outline-danger" onclick="cancelReport(${r.id})">取消</button>`;
+                } else if (r.status === 'resolved') {
+                    actions = `<button class="btn btn-sm btn-outline-info" onclick="viewSolution(${r.id}, '${r.solution}')">查看方案</button>`;
+                } else {
+                    actions = '<span class="text-muted">-</span>';
+                }
+                
+                return `
+                    <tr>
+                        <td>${r.report_code}</td>
+                        <td>${r.locker_id}</td>
+                        <td>${faultTypeText[r.fault_type] || r.fault_type}</td>
+                        <td>${r.description.substring(0, 30)}${r.description.length > 30 ? '...' : ''}</td>
+                        <td>${statusBadge[r.status]}</td>
+                        <td>${r.created_at}</td>
+                        <td>${actions}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+        
+        async function submitReport() {
+            const lockerId = document.getElementById('reportLockerId').value;
+            const faultType = document.getElementById('reportFaultType').value;
+            const description = document.getElementById('reportDescription').value;
+            
+            if (!lockerId || !faultType || !description) {
+                alert('请填写所有必填项');
+                return;
+            }
+            
+            const result = await fetchAPI('/api/faults', 'POST', {
+                locker_id: parseInt(lockerId),
+                fault_type: faultType,
+                description: description
+            });
+            
+            if (result.success) {
+                alert('报修提交成功！');
+                bootstrap.Modal.getInstance(document.getElementById('reportModal')).hide();
+                document.getElementById('reportForm').reset();
+                loadReports();
+            } else {
+                alert('提交失败: ' + result.message);
+            }
+        }
+        
+        async function cancelReport(reportId) {
+            if (!confirm('确定要取消此报修吗？')) return;
+            
+            const result = await fetchAPI(`/api/faults/${reportId}/cancel`, 'POST');
+            
+            if (result.success) {
+                alert('报修已取消');
+                loadReports();
+            } else {
+                alert('取消失败: ' + result.message);
+            }
+        }
+        
+        function viewSolution(reportId, solution) {
+            alert('解决方案: ' + solution);
+        }
+        
+        function logout() {
+            localStorage.removeItem('token');
+            localStorage.removeItem('refresh_token');
+            localStorage.removeItem('user');
+            window.location.href = '/login';
+        }
+        
+        loadLockers();
+        loadReports();
+    </script>
+</body>
+</html>

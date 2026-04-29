@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>支付管理 - 共享储物柜系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        .sidebar {
+            min-height: 100vh;
+            background: linear-gradient(180deg, #667eea 0%, #764ba2 100%);
+        }
+        .sidebar .nav-link {
+            color: rgba(255,255,255,0.8);
+            padding: 12px 20px;
+        }
+        .sidebar .nav-link:hover,
+        .sidebar .nav-link.active {
+            color: #fff;
+            background: rgba(255,255,255,0.15);
+        }
+        .transaction-income { color: #28a745; }
+        .transaction-expense { color: #dc3545; }
+    </style>
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="row">
+            <nav class="col-md-3 col-lg-2 d-md-block sidebar collapse">
+                <div class="position-sticky pt-3">
+                    <div class="px-3 pb-3 mb-3 border-bottom border-light">
+                        <h5 class="text-white mb-0">
+                            <i class="bi bi-box-seam"></i> 共享储物柜
+                        </h5>
+                    </div>
+                    
+                    <ul class="nav flex-column">
+                        <li class="nav-item">
+                            <a class="nav-link" href="/dashboard">
+                                <i class="bi bi-speedometer2"></i> 控制台
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/lockers">
+                                <i class="bi bi-door-open"></i> 柜子管理
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/orders">
+                                <i class="bi bi-file-text"></i> 订单管理
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link active" href="/payments">
+                                <i class="bi bi-credit-card"></i> 支付管理
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/faults">
+                                <i class="bi bi-tools"></i> 故障报修
+                            </a>
+                        </li>
+                        <li class="nav-item" id="adminMenu" style="display: none;">
+                            <a class="nav-link" href="/admin">
+                                <i class="bi bi-gear"></i> 管理后台
+                            </a>
+                        </li>
+                    </ul>
+                    
+                    <ul class="nav flex-column mt-4">
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" onclick="logout()">
+                                <i class="bi bi-box-arrow-right"></i> 退出登录
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </nav>
+
+            <main class="col-md-9 ms-sm-auto col-lg-10 px-md-4">
+                <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+                    <h1 class="h2">支付管理</h1>
+                    <button class="btn btn-sm btn-outline-secondary" onclick="loadData()">
+                        <i class="bi bi-arrow-clockwise"></i> 刷新
+                    </button>
+                </div>
+
+                <div class="row mb-4">
+                    <div class="col-md-4">
+                        <div class="card bg-primary text-white">
+                            <div class="card-body">
+                                <h6 class="text-white-50">账户余额</h6>
+                                <h3 id="userBalance">¥ -</h3>
+                                <button class="btn btn-light btn-sm mt-2" data-bs-toggle="modal" data-bs-target="#rechargeModal">
+                                    <i class="bi bi-plus-circle"></i> 充值
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card bg-success text-white">
+                            <div class="card-body">
+                                <h6 class="text-white-50">押金状态</h6>
+                                <h3 id="userDeposit">¥ -</h3>
+                                <div id="depositActions" class="mt-2"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card bg-info text-white">
+                            <div class="card-body">
+                                <h6 class="text-white-50">交易记录</h6>
+                                <h3 id="totalTransactions">-</h3>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="bi bi-list-ul"></i> 交易记录</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>时间</th>
+                                        <th>类型</th>
+                                        <th>金额</th>
+                                        <th>变动前</th>
+                                        <th>变动后</th>
+                                        <th>描述</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="transactionsTable">
+                                    <tr><td colspan="6" class="text-center text-muted">加载中...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <div class="modal fade" id="rechargeModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">账户充值</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">选择充值金额</label>
+                        <div class="d-flex gap-2 mb-3">
+                            <button class="btn btn-outline-primary" onclick="setRechargeAmount(50)">¥50</button>
+                            <button class="btn btn-outline-primary" onclick="setRechargeAmount(100)">¥100</button>
+                            <button class="btn btn-outline-primary" onclick="setRechargeAmount(200)">¥200</button>
+                            <button class="btn btn-outline-primary" onclick="setRechargeAmount(500)">¥500</button>
+                        </div>
+                        <input type="number" class="form-control" id="rechargeAmount" value="50" min="10">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="button" class="btn btn-primary" onclick="recharge()">确认充值</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const token = localStorage.getItem('token');
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        
+        if (!token) {
+            window.location.href = '/login';
+        }
+        
+        if (user.is_admin) {
+            document.getElementById('adminMenu').style.display = 'block';
+        }
+        
+        async function fetchAPI(url, method = 'GET', data = null) {
+            const options = {
+                method,
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                }
+            };
+            if (data) {
+                options.body = JSON.stringify(data);
+            }
+            const response = await fetch(url, options);
+            return await response.json();
+        }
+        
+        async function loadData() {
+            const balanceResult = await fetchAPI('/api/payments/balance');
+            if (balanceResult.success) {
+                document.getElementById('userBalance').textContent = `¥${balanceResult.data.balance}`;
+                document.getElementById('userDeposit').textContent = `¥${balanceResult.data.deposit}`;
+                
+                const depositActions = document.getElementById('depositActions');
+                if (balanceResult.data.deposit > 0) {
+                    depositActions.innerHTML = `
+                        <button class="btn btn-light btn-sm" onclick="refundDeposit()">
+                            <i class="bi bi-arrow-return-left"></i> 退还押金
+                        </button>
+                    `;
+                } else {
+                    depositActions.innerHTML = `
+                        <button class="btn btn-light btn-sm" onclick="payDeposit()">
+                            <i class="bi bi-credit-card"></i> 缴纳押金 (¥50)
+                        </button>
+                    `;
+                }
+            }
+            
+            const transactionsResult = await fetchAPI('/api/payments/transactions');
+            if (transactionsResult.success) {
+                document.getElementById('totalTransactions').textContent = transactionsResult.data.total;
+                renderTransactions(transactionsResult.data.transactions);
+            }
+        }
+        
+        function renderTransactions(transactions) {
+            const tbody = document.getElementById('transactionsTable');
+            
+            if (transactions.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">暂无交易记录</td></tr>';
+                return;
+            }
+            
+            tbody.innerHTML = transactions.map(t => {
+                let amountClass = 'transaction-expense';
+                let amountSign = '-';
+                if (['recharge', 'deposit_refund'].includes(t.transaction_type)) {
+                    amountClass = 'transaction-income';
+                    amountSign = '+';
+                }
+                
+                const typeText = {
+                    'recharge': '充值',
+                    'payment': '支付',
+                    'deposit': '押金',
+                    'deposit_refund': '押金退还'
+                }[t.transaction_type] || t.transaction_type;
+                
+                return `
+                    <tr>
+                        <td>${t.created_at}</td>
+                        <td><span class="badge bg-secondary">${typeText}</span></td>
+                        <td class="${amountClass}">${amountSign}¥${t.amount}</td>
+                        <td>¥${t.balance_before}</td>
+                        <td>¥${t.balance_after}</td>
+                        <td>${t.description || '-'}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+        
+        function setRechargeAmount(amount) {
+            document.getElementById('rechargeAmount').value = amount;
+        }
+        
+        async function recharge() {
+            const amount = parseFloat(document.getElementById('rechargeAmount').value);
+            
+            if (amount < 10) {
+                alert('充值金额不能少于10元');
+                return;
+            }
+            
+            const result = await fetchAPI('/api/payments/recharge', 'POST', { amount });
+            
+            if (result.success) {
+                alert('充值成功！');
+                bootstrap.Modal.getInstance(document.getElementById('rechargeModal')).hide();
+                loadData();
+            } else {
+                alert('充值失败: ' + result.message);
+            }
+        }
+        
+        async function payDeposit() {
+            if (!confirm('确定要缴纳50元押金吗？')) return;
+            
+            const result = await fetchAPI('/api/payments/deposit', 'POST');
+            
+            if (result.success) {
+                alert('押金缴纳成功！');
+                loadData();
+            } else {
+                alert('缴纳失败: ' + result.message);
+            }
+        }
+        
+        async function refundDeposit() {
+            if (!confirm('确定要退还押金吗？')) return;
+            
+            const result = await fetchAPI('/api/payments/deposit/refund', 'POST');
+            
+            if (result.success) {
+                alert('押金退还成功！');
+                loadData();
+            } else {
+                alert('退还失败: ' + result.message);
+            }
+        }
+        
+        function logout() {
+            localStorage.removeItem('token');
+            localStorage.removeItem('refresh_token');
+            localStorage.removeItem('user');
+            window.location.href = '/login';
+        }
+        
+        loadData();
+    </script>
+</body>
+</html>
