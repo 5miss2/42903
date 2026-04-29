@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>订单管理 - 共享储物柜系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        .sidebar {
+            min-height: 100vh;
+            background: linear-gradient(180deg, #667eea 0%, #764ba2 100%);
+        }
+        .sidebar .nav-link {
+            color: rgba(255,255,255,0.8);
+            padding: 12px 20px;
+        }
+        .sidebar .nav-link:hover,
+        .sidebar .nav-link.active {
+            color: #fff;
+            background: rgba(255,255,255,0.15);
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="row">
+            <nav class="col-md-3 col-lg-2 d-md-block sidebar collapse">
+                <div class="position-sticky pt-3">
+                    <div class="px-3 pb-3 mb-3 border-bottom border-light">
+                        <h5 class="text-white mb-0">
+                            <i class="bi bi-box-seam"></i> 共享储物柜
+                        </h5>
+                    </div>
+                    
+                    <ul class="nav flex-column">
+                        <li class="nav-item">
+                            <a class="nav-link" href="/dashboard">
+                                <i class="bi bi-speedometer2"></i> 控制台
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/lockers">
+                                <i class="bi bi-door-open"></i> 柜子管理
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link active" href="/orders">
+                                <i class="bi bi-file-text"></i> 订单管理
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/payments">
+                                <i class="bi bi-credit-card"></i> 支付管理
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="/faults">
+                                <i class="bi bi-tools"></i> 故障报修
+                            </a>
+                        </li>
+                        <li class="nav-item" id="adminMenu" style="display: none;">
+                            <a class="nav-link" href="/admin">
+                                <i class="bi bi-gear"></i> 管理后台
+                            </a>
+                        </li>
+                    </ul>
+                    
+                    <ul class="nav flex-column mt-4">
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" onclick="logout()">
+                                <i class="bi bi-box-arrow-right"></i> 退出登录
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </nav>
+
+            <main class="col-md-9 ms-sm-auto col-lg-10 px-md-4">
+                <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+                    <h1 class="h2">订单管理</h1>
+                    <div class="btn-toolbar mb-2 mb-md-0">
+                        <div class="btn-group me-2">
+                            <button class="btn btn-sm btn-outline-secondary" onclick="loadOrders()">全部</button>
+                            <button class="btn btn-sm btn-outline-success" onclick="loadOrders('active')">进行中</button>
+                            <button class="btn btn-sm btn-outline-secondary" onclick="loadOrders('completed')">已完成</button>
+                        </div>
+                        <button class="btn btn-sm btn-outline-secondary" onclick="loadOrders()">
+                            <i class="bi bi-arrow-clockwise"></i> 刷新
+                        </button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>订单号</th>
+                                        <th>柜子编号</th>
+                                        <th>类型</th>
+                                        <th>开始时间</th>
+                                        <th>预计结束</th>
+                                        <th>状态</th>
+                                        <th>支付状态</th>
+                                        <th>操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ordersTable">
+                                    <tr><td colspan="8" class="text-center text-muted">加载中...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <div class="modal fade" id="qrModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">开门二维码</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-center">
+                    <div id="qrImageContainer" class="mb-3">
+                        <img id="qrImage" src="" alt="QR Code" class="img-fluid" style="max-width: 300px;">
+                    </div>
+                    <p class="text-muted" id="qrExpireTime"></p>
+                    <button class="btn btn-primary" onclick="openLocker()">
+                        <i class="bi bi-door-open"></i> 打开柜子
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const token = localStorage.getItem('token');
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        let currentOrderId = null;
+        let currentQrToken = null;
+        
+        if (!token) {
+            window.location.href = '/login';
+        }
+        
+        if (user.is_admin) {
+            document.getElementById('adminMenu').style.display = 'block';
+        }
+        
+        async function fetchAPI(url, method = 'GET', data = null) {
+            const options = {
+                method,
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                }
+            };
+            if (data) {
+                options.body = JSON.stringify(data);
+            }
+            const response = await fetch(url, options);
+            return await response.json();
+        }
+        
+        async function loadOrders(status = null) {
+            let url = '/api/orders';
+            if (status) {
+                url += `?status=${status}`;
+            }
+            
+            const result = await fetchAPI(url);
+            if (result.success) {
+                renderOrders(result.data.orders);
+            }
+        }
+        
+        function renderOrders(orders) {
+            const tbody = document.getElementById('ordersTable');
+            
+            if (orders.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">暂无订单</td></tr>';
+                return;
+            }
+            
+            tbody.innerHTML = orders.map(order => {
+                const statusBadge = order.status === 'active' 
+                    ? '<span class="badge bg-success">进行中</span>'
+                    : '<span class="badge bg-secondary">已完成</span>';
+                
+                const paymentBadge = order.payment_status === 'paid'
+                    ? '<span class="badge bg-success">已支付</span>'
+                    : '<span class="badge bg-warning">待支付</span>';
+                
+                const typeText = order.order_type === 'hourly' ? '按时' : '按天';
+                
+                let actions = '';
+                if (order.status === 'active') {
+                    actions = `
+                        <button class="btn btn-sm btn-primary me-1" onclick="generateQR(${order.id})">
+                            <i class="bi bi-qr-code"></i> 开门码
+                        </button>
+                        <button class="btn btn-sm btn-danger me-1" onclick="endOrder(${order.id})">
+                            <i class="bi bi-stop"></i> 结束
+                        </button>
+                    `;
+                } else if (order.payment_status !== 'paid') {
+                    actions = `
+                        <button class="btn btn-sm btn-warning" onclick="payOrder(${order.id})">
+                            <i class="bi bi-credit-card"></i> 支付
+                        </button>
+                    `;
+                } else {
+                    actions = '<span class="text-muted">-</span>';
+                }
+                
+                return `
+                    <tr>
+                        <td>${order.order_number}</td>
+                        <td>${order.locker_id}</td>
+                        <td>${typeText}</td>
+                        <td>${order.start_time}</td>
+                        <td>${order.expected_end_time}</td>
+                        <td>${statusBadge}</td>
+                        <td>${paymentBadge}</td>
+                        <td>${actions}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+        
+        async function generateQR(orderId) {
+            currentOrderId = orderId;
+            
+            const result = await fetchAPI(`/api/orders/${orderId}/qr`, 'POST');
+            
+            if (result.success) {
+                document.getElementById('qrImage').src = result.data.qr_image;
+                document.getElementById('qrExpireTime').textContent = `过期时间: ${result.data.expire_time}`;
+                
+                const qrData = JSON.parse(result.data.qr_image.replace(/^data:image\/png;base64,/, ''));
+                currentQrToken = result.data.qr_image;
+                
+                new bootstrap.Modal(document.getElementById('qrModal')).show();
+            } else {
+                alert('生成二维码失败: ' + result.message);
+            }
+        }
+        
+        async function openLocker() {
+            if (!currentOrderId) return;
+            
+            const result = await fetchAPI(`/api/orders/${currentOrderId}/open`, 'POST', {
+                qr_token: currentQrToken
+            });
+            
+            if (result.success) {
+                alert('柜子已打开！');
+                bootstrap.Modal.getInstance(document.getElementById('qrModal')).hide();
+            } else {
+                alert('开门失败: ' + result.message);
+            }
+        }
+        
+        async function endOrder(orderId) {
+            if (!confirm('确定要结束此订单吗？')) return;
+            
+            const result = await fetchAPI(`/api/orders/${orderId}/end`, 'POST');
+            
+            if (result.success) {
+                alert(result.message);
+                loadOrders();
+            } else {
+                alert('结束订单失败: ' + result.message);
+            }
+        }
+        
+        async function payOrder(orderId) {
+            if (!confirm('确定要支付此订单吗？')) return;
+            
+            const result = await fetchAPI(`/api/orders/${orderId}/pay`, 'POST');
+            
+            if (result.success) {
+                alert('支付成功！');
+                loadOrders();
+            } else {
+                alert('支付失败: ' + result.message);
+            }
+        }
+        
+        function logout() {
+            localStorage.removeItem('token');
+            localStorage.removeItem('refresh_token');
+            localStorage.removeItem('user');
+            window.location.href = '/login';
+        }
+        
+        loadOrders();
+    </script>
+</body>
+</html>
